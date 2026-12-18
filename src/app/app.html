@@ -1,0 +1,392 @@
+@if (!logged) {
+  <main class="entry">
+    <section class="pitch">
+      <div class="brand">
+        <span><ico name="package" /></span>Stocka
+      </div>
+      <div>
+        <small>GESTION COMMERCIALE</small>
+        <h1>Vos stocks et vos ventes,<br />au même endroit.</h1>
+        <p>Suivez vos dépôts, encaissez vos ventes et préparez vos réapprovisionnements.</p>
+      </div>
+      <div class="illustration" aria-hidden="true">
+        @for (h of [28, 48, 36, 60, 42, 75, 54, 84, 69, 100]; track $index) {
+          <i [style.height.%]="h"></i>
+        }
+      </div>
+    </section>
+    <form class="login" (ngSubmit)="login()">
+      <h2>{{ register ? 'Créer une entreprise' : 'Connexion' }}</h2>
+      <p>{{ register ? 'Créez le compte du gérant.' : 'Accédez à votre espace de gestion.' }}</p>
+      @if (register) {
+        <label
+          >Entreprise<input required name="company" maxlength="120" [(ngModel)]="auth.entreprise"
+        /></label>
+      } @else {
+        <label
+          >Numéro d’entreprise<input
+            type="number"
+            min="1"
+            required
+            name="companyId"
+            [(ngModel)]="auth.idEntreprise"
+        /></label>
+      }
+      <label
+        >Identifiant<input
+          required
+          name="login"
+          autocomplete="username"
+          maxlength="100"
+          [(ngModel)]="auth.identifiant"
+      /></label>
+      <label
+        >Mot de passe<input
+          required
+          name="password"
+          type="password"
+          [autocomplete]="register ? 'new-password' : 'current-password'"
+          [(ngModel)]="auth.motDePasse"
+      /></label>
+      @if (error || notice) {
+        <p role="alert" [class.bad]="error">{{ error || notice }}</p>
+      }
+      <button class="primary" [disabled]="busy">
+        {{ register ? 'Créer mon espace' : 'Se connecter' }} <ico name="arrow" />
+      </button>
+      <button
+        type="button"
+        [disabled]="busy"
+        (click)="register = !register; auth = {}; error = notice = ''"
+      >
+        {{ register ? 'Retour à la connexion' : 'Inscrire une entreprise' }}
+      </button>
+      <button type="button" class="light" [disabled]="busy" (click)="explore()">
+        Explorer la démo
+      </button>
+    </form>
+  </main>
+} @else {
+  @if (mobile) {
+    <div class="veil" (click)="mobile = false"></div>
+  }
+  <aside [class.open]="mobile">
+    <div class="brand">
+      <span><ico name="package" /></span>Stocka
+    </div>
+    <small>ESPACE DE GESTION</small>
+    <nav>
+      <button [class.active]="page === home" (click)="navigate(home)">
+        <ico name="home" />{{ home }}
+      </button>
+      @for (g of groups; track g[0]) {
+        <button
+          [class.active]="g.includes(page)"
+          [attr.aria-expanded]="expanded === g[0]"
+          (click)="expanded = expanded === g[0] ? '' : g[0]"
+        >
+          <ico [name]="g[1]" />{{ g[0] }}<ico class="chev" name="down" />
+        </button>
+        @if (expanded === g[0]) {
+          <div class="sub">
+            @for (item of g.slice(2); track item) {
+              <button [class.selected]="page === item" (click)="navigate(item)">{{ item }}</button>
+            }
+          </div>
+        }
+      }
+    </nav>
+    <div class="account">
+      <b>{{ user.charAt(0).toUpperCase() }}</b>
+      <div>
+        {{ user }}<em>{{ role }}</em>
+      </div>
+      <button aria-label="Déconnexion" (click)="logout()"><ico name="exit" /></button>
+    </div>
+  </aside>
+  <main class="workspace">
+    <header>
+      <button class="hamb" aria-label="Menu" (click)="mobile = true"><ico name="menu" /></button>
+      <strong>Gestion commerciale</strong>
+      @if (demo) {
+        <span class="pill">Démo · lecture seule</span>
+      }
+      <button aria-label="Actualiser" [disabled]="loading" (click)="navigate(page)">
+        <ico name="refresh" /></button
+      ><button aria-label="Alertes" (click)="navigate('Alertes')"><ico name="bell" /></button>
+    </header>
+    <section class="content">
+      <div class="heading">
+        <h1>{{ page }}</h1>
+        @if (page === home || page === 'Disponibilités') {
+          <select aria-label="Dépôt pour les stocks" [(ngModel)]="depot" (change)="navigate(page)">
+            @for (d of data['Dépôts']; track d.id) {
+              <option [ngValue]="d.id">{{ d.nom }}</option>
+            }
+          </select>
+        }
+        @if (page === home) {
+          <button class="primary" (click)="navigate('Transactions')">
+            <ico name="cart" /> Ventes
+          </button>
+        } @else {
+          @for (a of operations; track a[0]) {
+            <button
+              [class.primary]="$first"
+              class="light"
+              [disabled]="busy || demo"
+              (click)="open(a)"
+            >
+              <ico name="plus" />{{ a[0] }}
+            </button>
+          }
+        }
+      </div>
+      @if (loading) {
+        <progress></progress>
+      }
+      @if (!edit && !detail && (error || notice)) {
+        <p role="status" [class.bad]="error">{{ error || notice }}</p>
+      }
+      @if (page === home) {
+        @if (finance) {
+          <div class="metrics">
+            @for (m of metrics; track m[0]) {
+              <article>
+                <div class="tile"><ico [name]="m[2]" /></div>
+                <p>{{ m[0] }}</p>
+                <strong>{{ money(m[1]) }}</strong>
+                @if (!$last) {
+                  <em> FCFA</em>
+                }
+              </article>
+            }
+          </div>
+        }
+        <div class="split">
+          <article>
+            <div class="row">
+              <h3>Évolution des ventes</h3>
+              <select aria-label="Période" [(ngModel)]="period">
+                @for (n of [7, 14, 30]; track n) {
+                  <option [ngValue]="n">{{ n }} jours</option>
+                }
+              </select>
+            </div>
+            <p>Ventes et factures · tous dépôts · FCFA</p>
+            <div class="graph">
+              @for (d of chart; track d.label) {
+                <div [title]="d.label + ' · ' + money(d.amount) + ' FCFA'">
+                  <i [style.height.%]="d.height">
+                    @if (period === 7) {
+                      <small>{{ money(d.amount) }}</small>
+                    }</i
+                  ><em>{{
+                    period === 7 ? d.label : $index % 5 === 0 ? d.label.split(' ')[0] : ''
+                  }}</em>
+                </div>
+              }
+            </div>
+          </article>
+          <article>
+            <div class="row">
+              <h3>Stock à surveiller</h3>
+              <button aria-label="Disponibilités" (click)="navigate('Disponibilités')">
+                <ico name="arrow" />
+              </button>
+            </div>
+            <p>{{ show('idDepot', depot) }} · unités disponibles</p>
+            @for (r of low.slice(0, 5); track r.idArticle) {
+              <div class="line">
+                <ico name="package" />{{ show('idArticle', r.idArticle)
+                }}<b [class.red]="r.disponible <= 0">{{ r.disponible }} u.</b>
+              </div>
+            } @empty {
+              <p>{{ depot ? 'Aucun article signalé' : 'Créez un dépôt pour commencer.' }}</p>
+            }
+          </article>
+        </div>
+        <article>
+          <div class="row">
+            <h3>Dernières transactions</h3>
+            <button (click)="navigate('Transactions')">Tout voir <ico name="arrow" /></button>
+          </div>
+          @for (r of data['Transactions']?.slice(0, 5); track r.id) {
+            <button class="line" (click)="inspect(r)">
+              {{ r.numero || r.id }} <em>{{ r.nature }}</em><em>{{ show('', r.creationDate) }}</em
+              ><strong>{{ money(r.total) }} FCFA</strong>
+            </button>
+          } @empty {
+            <p>Aucune transaction disponible.</p>
+          }
+        </article>
+      } @else {
+        <article>
+          <div class="row">
+            <input
+              type="search"
+              placeholder="Rechercher dans la liste…"
+              aria-label="Rechercher"
+              [(ngModel)]="search"
+              (ngModelChange)="offset = 0"
+            /><em>{{ filtered.length }} résultat(s)</em>
+          </div>
+          <div class="scroll">
+            @let cols = columns();
+            <table>
+              <thead>
+                <tr>
+                  @for (k of cols; track k) {
+                    <th>{{ label(k) }}</th>
+                  }
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of filtered.slice(offset, offset + 20); track $index) {
+                  <tr (click)="inspect(r)">
+                    @for (k of cols; track k) {
+                      <td>{{ show(k, r[k]) }}</td>
+                    }
+                    <td><button>Détails</button></td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="9">
+                      {{
+                        loading
+                          ? 'Chargement…'
+                          : page === 'Paiements mobiles'
+                            ? 'Vérifiez un paiement avec son numéro.'
+                            : 'Aucune donnée disponible.'
+                      }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (filtered.length > 20) {
+            <div class="row">
+              <button [disabled]="!offset" (click)="offset = offset - 20">Précédent</button
+              ><button [disabled]="offset + 20 >= filtered.length" (click)="offset = offset + 20">
+                Suivant
+              </button>
+            </div>
+          }
+        </article>
+      }
+    </section>
+  </main>
+  @if (edit || detail) {
+    <div class="veil modal">
+      <article role="dialog" aria-modal="true" aria-label="Détails de l’opération">
+        <div class="row">
+          <h3>{{ edit && form.id && maintenance ? 'Modifier la fiche' : edit?.[0] || page }}</h3>
+          <button aria-label="Fermer" [disabled]="busy" (click)="close()">
+            <ico name="close" />
+          </button>
+        </div>
+        @if (detail) {
+          @for (k of keys(detail); track k) {
+            <p>
+              <strong>{{ label(k) }}</strong
+              ><br />{{ show(k, detail[k]) }}
+            </p>
+          }
+          @if (maintenance) {
+            <div class="row">
+              <button (click)="modify()">Modifier</button
+              ><button class="bad" (click)="remove()">Supprimer</button>
+            </div>
+          }
+          @if (page === 'Alertes' && !demo) {
+            <button (click)="acknowledge()">Marquer comme traitée</button>
+          }
+        }
+        @if (edit) {
+          <form (ngSubmit)="submit()">
+            @for (obj of [form, ...lines]; track obj; let i = $index) {
+              @if (i && edit[3] !== 'cash') {
+                <div class="row">
+                  <h4>Ligne {{ i }}</h4>
+                  <button
+                    type="button"
+                    [disabled]="lines.length === 1"
+                    (click)="lines.splice(i - 1, 1)"
+                  >
+                    Retirer
+                  </button>
+                </div>
+              }
+              <div class="fields">
+                @for (field of i ? lineKeys : edit[2].split(' '); track field) {
+                  @if (field) {
+                    @let k = field.replace('?', '');
+                    ><label
+                      >{{ k === 'nombre' ? obj.coupure + ' FCFA · quantité' : label(k)
+                      }}{{ field.endsWith('?') ? '' : ' *' }}
+                      @if (options(k); as opts) {
+                        <select
+                          [(ngModel)]="obj[k]"
+                          [name]="k + i"
+                          [attr.name]="k + i"
+                          [required]="!field.endsWith('?')"
+                        >
+                          <option [ngValue]="undefined">Choisir…</option>
+                          @for (o of opts; track o.value) {
+                            <option [ngValue]="o.value">{{ o.text }}</option>
+                          }
+                        </select>
+                      } @else {
+                        <input
+                          [type]="type(k)"
+                          [name]="k + i"
+                          [attr.name]="k + i"
+                          [required]="!field.endsWith('?')"
+                          [attr.min]="k.startsWith('id') ? 1 : 0"
+                          [attr.step]="k.startsWith('id') ? 1 : 'any'"
+                          maxlength="200"
+                          [ngModel]="obj[k]"
+                          (ngModelChange)="
+                            obj[k] = type(k) === 'number' && $event !== '' ? +$event : $event
+                          "
+                        />
+                      }
+                    </label>
+                  }
+                }
+              </div>
+            }
+            @if (edit[3] === 'cash') {
+              <strong>Comptage · {{ money(counted) }} FCFA</strong>
+            } @else if (edit[3]) {
+              <button type="button" (click)="add()">+ Ajouter une ligne</button>
+            }
+            @if (edit[3] === 'sale') {
+              <div>
+                <strong>Estimation TTC · {{ money(estimate) }} FCFA</strong>
+                <p>Prix catalogue. Le serveur applique les tarifs et taxes de l’entreprise.</p>
+              </div>
+            }
+            @if (page === 'Profils') {
+              <p>
+                Droits séparés par des virgules sans espace parmi LECTURE, POS, STOCK et FINANCE.
+              </p>
+            }
+            @if (page === 'Utilisateurs' && edit[1] === 'utilisateurs') {
+              <p>
+                Rôles disponibles · GERANT, STOCK, CAISSIER, COMPTABLE ou nom d’un profil
+                personnalisé.
+              </p>
+            }
+            <button class="primary" [disabled]="busy || demo">Confirmer</button>
+          </form>
+        }
+        @if (error) {
+          <p class="bad" role="alert">{{ error }}</p>
+        }
+      </article>
+    </div>
+  }
+}
