@@ -22,6 +22,17 @@ export class Icon {
     refresh: 'M20 10A8 8 0 1 0 19 17M20 4v6h-6',
     plus: 'M12 4v16M4 12h16',
     close: 'M5 5l14 14M5 19 19 5',
+    search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+    user: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2',
+    receipt: 'M5 3h14v18l-4-2-3 2-3-2-4 2z M9 7h6M9 11h6M9 15h3',
+    trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
+    check: 'M4 12l5 5L20 6',
+    edit: 'M4 16 17 3l4 4-13 13-5 1zM15 5l4 4',
+    eye: 'M2 12Q12-3 22 12 12 27 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    back: 'M15 5l-7 7 7 7',
+    next: 'M9 5l7 7-7 7',
+    place: 'M12 22Q4 14 4 10a8 8 0 1 1 16 0q0 4-8 12zM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
     arrow: 'M4 12h16M14 6l6 6-6 6',
   };
   constructor() {

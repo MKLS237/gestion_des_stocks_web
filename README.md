@@ -4,7 +4,7 @@ Application Angular 22 en français pour une API Spring Boot sous /gestiondestoc
 
 ## Démarrage
 
-Utiliser Node.js 22.22.3 avec npm 10 ou une version compatible Angular 22. Lancer le serveur Spring sur 127.0.0.1:8080 puis exécuter dans ce dépôt
+Utiliser Node.js 22.22.3 avec npm 10 ou une version compatible Angular 22. Lancer le serveur Spring sur 127.0.0.1:8082 puis exécuter dans ce dépôt
 
 ```sh
 npm ci
@@ -13,7 +13,7 @@ npm start
 
 Ouvrir http://localhost:4200. Le proxy de développement est défini dans proxy.json. Le mode « Explorer la démo » affiche des exemples en mémoire en lecture seule et fonctionne sans serveur Spring. Certaines listes de démonstration sont vides.
 
-Pour un premier essai connecté, sélectionner « Inscrire une entreprise », retenir le numéro retourné et se connecter. Prévoir un mot de passe de 10 caractères minimum. Créer un dépôt dans Administration, puis une catégorie et un article dans Stocks. Enregistrer une entrée de marchandises. Ouvrir une caisse avant de créer une vente dans Transactions.
+Pour un premier essai connecté, sélectionner « Inscrire une entreprise », retenir l’ID utilisateur affiché et se connecter avec cet ID ou une adresse e-mail unique et le mot de passe. Prévoir un mot de passe de 10 caractères minimum. Créer un dépôt dans Administration, puis une catégorie et un article dans Stocks. Enregistrer une entrée de marchandises. Ouvrir une caisse avant de créer une vente dans Transactions.
 
 ## Utilisation
 

@@ -1,0 +1,275 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: min(860px, calc(92dvh - 52px));
+}
+form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  gap: 0;
+}
+.items-scroll {
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding-right: 8px;
+}
+.paybar,
+.billhead {
+  background: white;
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.billhead,
+h4,
+.paybar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.billhead {
+  padding-bottom: 10px;
+}
+.billhead small {
+  color: var(--blue);
+}
+h2,
+h4 {
+  margin: 0;
+}
+.stamp {
+  margin-left: auto;
+  text-align: right;
+  color: var(--muted);
+}
+section {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+h4 {
+  font-size: 15px;
+}
+h4 ico {
+  color: var(--blue);
+}
+.hint {
+  align-self: center;
+  color: var(--muted);
+}
+.grid,
+.product {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  align-items: end;
+}
+.span {
+  grid-column: span 2;
+}
+.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+.product {
+  grid-template-columns: 86px minmax(145px, 2.5fr) minmax(90px, 1fr) 68px 85px 86px 100px 32px;
+  margin: 0;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.product.headings {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: 10px;
+  background: #edf2fa;
+  color: #334664;
+  font-size: 11px;
+  font-weight: 700;
+  padding-block: 8px;
+  text-transform: uppercase;
+}
+.product.headings span:nth-child(n + 5),
+.sum,
+.price {
+  text-align: right;
+}
+.product .code {
+  font-size: 12px;
+  color: #53647f;
+}
+.product label > span,
+.product em {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.product label {
+  display: block;
+}
+.product button {
+  padding: 4px;
+  color: #ad3855;
+}
+.product select,
+.product input {
+  height: 32px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 13px;
+  background: white;
+}
+.product .sum {
+  color: #173b74;
+}
+.paybar .add {
+  margin-right: auto;
+  border: 1px solid #b8c9e0;
+  background: #f3f7fe;
+  color: #1d4484;
+}
+.payment {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 24px;
+}
+.totals {
+  padding: 16px;
+  background: #f3f6ff;
+  border-radius: 12px;
+}
+.totals div {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  gap: 8px;
+}
+.grand {
+  border-top: 1px dashed #bcc6ec;
+  margin-top: 6px;
+  font-size: 18px;
+  color: var(--blue);
+}
+.paybar {
+  background: white;
+  justify-content: flex-end;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+.paybar .primary {
+  padding: 13px 24px;
+}
+.row input {
+  width: 280px;
+}
+@media (max-width: 960px) {
+  .product {
+    grid-template-columns: minmax(130px, 2fr) 105px 65px 75px 92px 30px;
+  }
+  .product .code,
+  .product .ht,
+  .headings span:first-child,
+  .headings span:nth-child(6) {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .payment {
+    grid-template-columns: 1fr;
+  }
+  .product.headings {
+    display: none;
+  }
+  .product {
+    grid-template-columns: 1fr 72px 1fr 32px;
+    gap: 5px;
+    padding: 7px 0;
+  }
+  .product .name {
+    grid-column: 1/4;
+    grid-row: 1;
+  }
+  .product button {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .product .unit {
+    display: none;
+  }
+  .product .sum {
+    grid-column: 3/5;
+  }
+  .product .sum em {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+    display: inline;
+    margin-right: 4px;
+  }
+  .stamp {
+    display: none;
+  }
+  .billhead button {
+    margin-left: auto;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .row input {
+    max-width: 100%;
+  }
+  .paybar {
+    gap: 6px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .paybar button {
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  .paybar .primary {
+    grid-column: 1/-1;
+    padding: 10px;
+  }
+  .paybar .add {
+    margin: 0;
+  }
+  :host {
+    max-height: calc(94dvh - 38px);
+  }
+  .grid input,
+  .grid select {
+    padding: 7px;
+  }
+  .billhead .tile {
+    display: none;
+  }
+
+  .billhead h2 {
+    font-size: 20px;
+  }
+  .product {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+}

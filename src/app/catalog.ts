@@ -105,7 +105,11 @@ export const actions: Record<string, Action[]> = {
     ['Clôture', 'caisse/cloture', 'idDepot', 'cash'],
   ],
   Fournisseurs: [
-    ['Nouveau fournisseur', 'fournisseur/create', party + ' adresse1 adresse2 ville pays'],
+    [
+      'Nouveau fournisseur',
+      'fournisseur/create',
+      'nom nif? adresse1 adresse2 ville pays prenom numTel email? delaiJours?',
+    ],
   ],
   'Commandes fournisseurs': [
     ['Commande fournisseur', 'commande/fournisseur/create', 'idFournisseur code', 'fournisseur'],
@@ -124,7 +128,11 @@ export const actions: Record<string, Action[]> = {
   ],
   Dépôts: [['Nouveau dépôt', 'depots', 'nom adresse?']],
   Utilisateurs: [
-    ['Nouvel utilisateur', 'utilisateurs', 'identifiant motDePasse role objectif?'],
+    [
+      'Nouvel utilisateur',
+      'utilisateurs',
+      'nom? prenom? numTel? identifiant motDePasse role objectif? commission?',
+    ],
     ['Suspendre', 'utilisateurs/:id/suspendre', 'id'],
   ],
   Profils: [['Nouveau profil', 'roles', 'role permissions remise']],
@@ -161,6 +169,13 @@ export const labels: Record<string, string> = {
   role: 'Rôle',
   idLot: 'N° lot',
   prixUnitaireTtc: 'Prix TTC',
+  nif: 'NIF',
+  delaiJours: 'Délai de livraison (jours)',
+  adresse1: 'Adresse physique',
+  adresse2: 'Complément d’adresse',
+  unite: 'Unité',
+  pack: 'Pack',
+  carton: 'Carton',
   prixUnitaireHt: 'Prix HT',
   creationDate: 'Création',
   idUtilisateur: 'N° utilisateur',
@@ -171,7 +186,7 @@ export const labels: Record<string, string> = {
   paye: 'Payé',
 };
 export const numeric =
-  /^id($|[A-Z])|^(categorie|remise|nombre|prix.*|tauxTva|montant|quantite|minimum|maximum|objectif|pack|carton|max[A-Z].*|plafondCredit)$/;
+  /^id($|[A-Z])|^(categorie|delaiJours|commission|remise|nombre|prix.*|tauxTva|montant|quantite|minimum|maximum|objectif|pack|carton|max[A-Z].*|plafondCredit)$/;
 export function payload(path: string, fields: Row, lines: Row[], kind?: string) {
   const p = { ...fields };
   if (path !== 'entreprise/create' && !path.endsWith('/create')) delete p.id;

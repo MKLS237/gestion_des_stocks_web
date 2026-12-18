@@ -15,39 +15,60 @@
         }
       </div>
     </section>
-    <form class="login" (ngSubmit)="login()">
-      <h2>{{ register ? 'Créer une entreprise' : 'Connexion' }}</h2>
-      <p>{{ register ? 'Créez le compte du gérant.' : 'Accédez à votre espace de gestion.' }}</p>
+    <form class="login" #loginForm="ngForm" (ngSubmit)="loginForm.valid && login()">
+      <div class="login-title">
+        <small>ESPACE STOCKA</small>
+        <h2>{{ register ? 'Créer une entreprise' : 'Connexion' }}</h2>
+        <p>{{ register ? 'Créez le compte du gérant.' : 'Retrouvez vos stocks et vos ventes.' }}</p>
+      </div>
       @if (register) {
         <label
-          >Entreprise<input required name="company" maxlength="120" [(ngModel)]="auth.entreprise"
-        /></label>
-      } @else {
-        <label
-          >Numéro d’entreprise<input
-            type="number"
-            min="1"
+          >Entreprise
+          <input
             required
-            name="companyId"
-            [(ngModel)]="auth.idEntreprise"
-        /></label>
+            name="company"
+            maxlength="120"
+            autocomplete="organization"
+            [(ngModel)]="auth.entreprise"
+          />
+        </label>
       }
       <label
-        >Identifiant<input
+        >{{ register ? 'Adresse e-mail' : 'ID utilisateur ou e-mail' }}
+        <input
           required
           name="login"
+          [type]="register ? 'email' : 'text'"
+          [email]="register"
+          [placeholder]="register ? 'nom@entreprise.com' : '201 ou nom@entreprise.com'"
           autocomplete="username"
-          maxlength="100"
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength="255"
           [(ngModel)]="auth.identifiant"
-      /></label>
-      <label
-        >Mot de passe<input
+        />
+      </label>
+      <label for="password">Mot de passe</label>
+      <div class="secret-field">
+        <input
+          id="password"
           required
           name="password"
-          type="password"
+          [type]="visible ? 'text' : 'password'"
           [autocomplete]="register ? 'new-password' : 'current-password'"
+          [placeholder]="register ? '10 caractères minimum' : 'Votre mot de passe'"
+          [minlength]="register ? 10 : 1"
           [(ngModel)]="auth.motDePasse"
-      /></label>
+        />
+        <button type="button" [attr.aria-pressed]="visible" (click)="visible = !visible">
+          {{ visible ? 'Masquer' : 'Afficher' }}
+        </button>
+      </div>
+      @if (register && loginForm.submitted && loginForm.invalid) {
+        <p role="alert" class="bad">
+          Vérifiez le nom, l’adresse e-mail et les 10 caractères minimum du mot de passe.
+        </p>
+      }
       @if (error || notice) {
         <p role="alert" [class.bad]="error">{{ error || notice }}</p>
       }
@@ -57,7 +78,13 @@
       <button
         type="button"
         [disabled]="busy"
-        (click)="register = !register; auth = {}; error = notice = ''"
+        (click)="
+          register = !register;
+          visible = false;
+          loginForm.resetForm();
+          auth = {};
+          error = notice = ''
+        "
       >
         {{ register ? 'Retour à la connexion' : 'Inscrire une entreprise' }}
       </button>
@@ -90,7 +117,9 @@
         @if (expanded === g[0]) {
           <div class="sub">
             @for (item of g.slice(2); track item) {
-              <button [class.selected]="page === item" (click)="navigate(item)">{{ item }}</button>
+              <button [class.selected]="page === item" (click)="navigate(item)">
+                <ico [name]="g[1]" />{{ item }}
+              </button>
             }
           </div>
         }
@@ -137,7 +166,7 @@
               [disabled]="busy || demo"
               (click)="open(a)"
             >
-              <ico name="plus" />{{ a[0] }}
+              <ico [name]="a[3] === 'sale' ? 'receipt' : 'plus'" />{{ a[0] }}
             </button>
           }
         }
@@ -221,15 +250,31 @@
           }
         </article>
       } @else {
+        @let results = filtered;
+        @if (reports) {
+          <stock-report [page]="page" [rows]="results" [data]="data" />
+        }
         <article>
-          <div class="row">
-            <input
-              type="search"
-              placeholder="Rechercher dans la liste…"
-              aria-label="Rechercher"
-              [(ngModel)]="search"
-              (ngModelChange)="offset = 0"
-            /><em>{{ filtered.length }} résultat(s)</em>
+          <div class="tablebar">
+            <label class="lookup"
+              ><ico name="search" /><input
+                type="search"
+                placeholder="Rechercher dans la liste…"
+                aria-label="Rechercher"
+                [(ngModel)]="search"
+                (ngModelChange)="offset = 0" /></label
+            ><em>{{ results.length }} résultat(s)</em>
+            <label class="limit"
+              >Lignes par page<select
+                aria-label="Lignes par page"
+                [(ngModel)]="size"
+                (ngModelChange)="offset = 0"
+              >
+                @for (n of [5, 10, 20, 30]; track n) {
+                  <option [ngValue]="n">{{ n }}</option>
+                }
+              </select></label
+            >
           </div>
           <div class="scroll">
             @let cols = columns();
@@ -243,12 +288,14 @@
                 </tr>
               </thead>
               <tbody>
-                @for (r of filtered.slice(offset, offset + 20); track $index) {
+                @for (r of results.slice(offset, offset + size); track $index) {
                   <tr (click)="inspect(r)">
                     @for (k of cols; track k) {
                       <td>{{ show(k, r[k]) }}</td>
                     }
-                    <td><button>Détails</button></td>
+                    <td>
+                      <button><ico name="eye" />Détails</button>
+                    </td>
                   </tr>
                 } @empty {
                   <tr>
@@ -266,125 +313,250 @@
               </tbody>
             </table>
           </div>
-          @if (filtered.length > 20) {
-            <div class="row">
-              <button [disabled]="!offset" (click)="offset = offset - 20">Précédent</button
-              ><button [disabled]="offset + 20 >= filtered.length" (click)="offset = offset + 20">
-                Suivant
-              </button>
-            </div>
-          }
+          <div class="pager">
+            <span>Page {{ current }} sur {{ pages }}</span>
+            <button aria-label="Précédent" [disabled]="!offset" (click)="offset = offset - size">
+              <ico name="back" />
+            </button>
+            @for (n of [current - 2, current - 1, current, current + 1, current + 2]; track n) {
+              @if (n > 0 && n <= pages) {
+                <button
+                  [attr.aria-current]="n === current ? 'page' : null"
+                  (click)="offset = (n - 1) * size"
+                >
+                  {{ n }}
+                </button>
+              }
+            }
+            <button
+              aria-label="Suivant"
+              [disabled]="offset + size >= results.length"
+              (click)="offset = offset + size"
+            >
+              <ico name="next" />
+            </button>
+          </div>
         </article>
       }
     </section>
   </main>
   @if (edit || detail) {
     <div class="veil modal">
-      <article role="dialog" aria-modal="true" aria-label="Détails de l’opération">
-        <div class="row">
-          <h3>{{ edit && form.id && maintenance ? 'Modifier la fiche' : edit?.[0] || page }}</h3>
-          <button aria-label="Fermer" [disabled]="busy" (click)="close()">
-            <ico name="close" />
-          </button>
-        </div>
-        @if (detail) {
-          @for (k of keys(detail); track k) {
-            <p>
-              <strong>{{ label(k) }}</strong
-              ><br />{{ show(k, detail[k]) }}
-            </p>
-          }
-          @if (maintenance) {
+      <article
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="edit?.[0] || page"
+        [class.supplier]="page === 'Fournisseurs'"
+        [class.catalogue]="edit?.[1] === 'article/create'"
+        [class.invoice]="edit?.[3] === 'sale'"
+      >
+        @if (edit?.[3] === 'sale') {
+          @if (busy || error) {
             <div class="row">
-              <button (click)="modify()">Modifier</button
-              ><button class="bad" (click)="remove()">Supprimer</button>
+              <h3>Nouvelle facture</h3>
+              <button (click)="close()" aria-label="Fermer"><ico name="close" /></button>
             </div>
+            @if (busy) {
+              <progress></progress>
+            } @else {
+              <p class="bad">{{ error }}</p>
+            }
+          } @else {
+            <stock-invoice
+              [data]="data"
+              [request]="saleRequest"
+              [depot]="depot"
+              [cashier]="user"
+              (paid)="paid($event)"
+              (dismiss)="close()"
+            />
           }
-          @if (page === 'Alertes' && !demo) {
-            <button (click)="acknowledge()">Marquer comme traitée</button>
-          }
-        }
-        @if (edit) {
-          <form (ngSubmit)="submit()">
-            @for (obj of [form, ...lines]; track obj; let i = $index) {
-              @if (i && edit[3] !== 'cash') {
-                <div class="row">
-                  <h4>Ligne {{ i }}</h4>
-                  <button
-                    type="button"
-                    [disabled]="lines.length === 1"
-                    (click)="lines.splice(i - 1, 1)"
-                  >
-                    Retirer
-                  </button>
-                </div>
+        } @else {
+          <div class="row sheet-head">
+            <div class="tile"><ico [name]="sheetIcon" /></div>
+            <div class="sheet-title">
+              <h3>
+                {{ edit && form.id && maintenance ? 'Modifier la fiche' : edit?.[0] || page }}
+              </h3>
+              <em>{{ sheetDescription }}</em>
+            </div>
+            <button aria-label="Fermer" [disabled]="busy" (click)="close()">
+              <ico name="close" />
+            </button>
+          </div>
+          @if (detail) {
+            <div class="info-grid">
+              @for (k of keys(detail); track k) {
+                <p>
+                  <strong>{{ label(k) }}</strong><br />{{ show(k, detail[k]) }}
+                </p>
               }
-              <div class="fields">
-                @for (field of i ? lineKeys : edit[2].split(' '); track field) {
-                  @if (field) {
-                    @let k = field.replace('?', '');
-                    ><label
-                      >{{ k === 'nombre' ? obj.coupure + ' FCFA · quantité' : label(k)
-                      }}{{ field.endsWith('?') ? '' : ' *' }}
-                      @if (options(k); as opts) {
-                        <select
-                          [(ngModel)]="obj[k]"
-                          [name]="k + i"
-                          [attr.name]="k + i"
-                          [required]="!field.endsWith('?')"
-                        >
-                          <option [ngValue]="undefined">Choisir…</option>
-                          @for (o of opts; track o.value) {
-                            <option [ngValue]="o.value">{{ o.text }}</option>
-                          }
-                        </select>
-                      } @else {
-                        <input
-                          [type]="type(k)"
-                          [name]="k + i"
-                          [attr.name]="k + i"
-                          [required]="!field.endsWith('?')"
-                          [attr.min]="k.startsWith('id') ? 1 : 0"
-                          [attr.step]="k.startsWith('id') ? 1 : 'any'"
-                          maxlength="200"
-                          [ngModel]="obj[k]"
-                          (ngModelChange)="
-                            obj[k] = type(k) === 'number' && $event !== '' ? +$event : $event
-                          "
-                        />
+            </div>
+            @if (!demo && (page === 'Transactions' || page === home) && detail.id) {
+              <button class="primary" [disabled]="busy" (click)="download(detail.id)">
+                <ico name="receipt" />Télécharger le document PDF
+              </button>
+            }
+            @if (maintenance) {
+              <div class="row">
+                <button (click)="modify()"><ico name="edit" />Modifier</button
+                ><button class="bad" (click)="remove()"><ico name="trash" />Supprimer</button>
+              </div>
+            }
+            @if (page === 'Alertes' && !demo) {
+              <button (click)="acknowledge()">Marquer comme traitée</button>
+            }
+          }
+          @if (edit) {
+            <form class="sheet" #editor="ngForm" (ngSubmit)="editor.valid && submit()">
+              <div class="sheet-scroll">
+                @if (edit[3] === 'cash') {
+                  <section class="block">
+                    <h4><ico name="wallet" />Comptage des espèces</h4>
+                    <div class="fields">
+                      @for (l of lines; track l.coupure) {
+                        <label
+                          >{{ money(l.coupure) }} FCFA<input
+                            required
+                            min="0"
+                            step="1"
+                            type="number"
+                            [name]="'bill' + l.coupure"
+                            [(ngModel)]="l.nombre"
+                        /></label>
                       }
-                    </label>
+                    </div>
+                  </section>
+                }
+                @for (
+                  obj of edit[3] === 'cash' ? [form] : [form, ...lines];
+                  track obj;
+                  let i = $index
+                ) {
+                  @if (i && edit[3] !== 'cash') {
+                    <div class="row">
+                      <h4>Ligne {{ i }}</h4>
+                      <button
+                        type="button"
+                        [disabled]="lines.length === 1"
+                        (click)="lines.splice(i - 1, 1)"
+                      >
+                        Retirer
+                      </button>
+                    </div>
+                  }
+                  @for (
+                    section of i
+                      ? [{ icon: 'package', title: 'Article', fields: lineKeys }]
+                      : sections;
+                    track section.title;
+                    let sectionIndex = $index
+                  ) {
+                    <section
+                      class="block"
+                      [class.pricing]="section.title === 'Tarifs et taxes'"
+                      [class.logistics]="section.title === 'Conditionnement et logistique'"
+                      [class.identity]="section.title === 'Fiche article'"
+                    >
+                      <h4>
+                        <ico [name]="section.icon" />
+                        @if (page === 'Fournisseurs') {
+                          {{ sectionIndex + 1 }}.
+                        }
+                        {{ section.title }}
+                      </h4>
+                      <div class="fields" [class.duo]="section.fields.length < 3">
+                        @for (field of section.fields; track field) {
+                          @if (field) {
+                            @let k = field.replace('?', '');
+                            <label [class.wide]="k === 'idFournisseur' && page === 'Articles'">
+                              <span
+                                >{{ fieldLabel(k) }}
+                                @if (!field.endsWith('?')) {
+                                  <b class="required">*</b>
+                                }
+                              </span>
+                              @if (options(k); as opts) {
+                                <select
+                                  [(ngModel)]="obj[k]"
+                                  [name]="k + i"
+                                  [attr.name]="k + i"
+                                  [required]="!field.endsWith('?')"
+                                >
+                                  <option [ngValue]="undefined">
+                                    {{
+                                      k === 'categorie'
+                                        ? 'Choisir une catégorie…'
+                                        : k === 'idFournisseur'
+                                          ? 'Choisir un fournisseur…'
+                                          : 'Choisir…'
+                                    }}
+                                  </option>
+                                  @for (o of opts; track o.value) {
+                                    <option [ngValue]="o.value">{{ o.text }}</option>
+                                  }
+                                </select>
+                              } @else {
+                                <input
+                                  [placeholder]="
+                                    hints[k] || (section.title === 'Tarifs et taxes' ? '0,00' : '')
+                                  "
+                                  [type]="type(k)"
+                                  [name]="k + i"
+                                  [attr.name]="k + i"
+                                  [required]="!field.endsWith('?')"
+                                  [attr.min]="k.startsWith('id') ? 1 : 0"
+                                  [attr.step]="k.startsWith('id') ? 1 : 'any'"
+                                  maxlength="200"
+                                  [ngModel]="obj[k]"
+                                  (ngModelChange)="
+                                    obj[k] =
+                                      type(k) === 'number' && $event !== '' ? +$event : $event
+                                  "
+                                />
+                              }
+                            </label>
+                          }
+                        }
+                      </div>
+                    </section>
                   }
                 }
+                @if (edit[3] === 'cash') {
+                  <strong>Comptage · {{ money(counted) }} FCFA</strong>
+                } @else if (edit[3]) {
+                  <button type="button" (click)="add()">+ Ajouter une ligne</button>
+                }
+
+                @if (page === 'Profils') {
+                  <p>
+                    Droits séparés par des virgules sans espace parmi LECTURE, POS, STOCK et
+                    FINANCE.
+                  </p>
+                }
+                @if (page === 'Utilisateurs' && edit[1] === 'utilisateurs') {
+                  <p>
+                    Rôles disponibles · GERANT, STOCK, CAISSIER, COMPTABLE ou nom d’un profil
+                    personnalisé.
+                  </p>
+                }
+                @if (error) {
+                  <p role="alert" class="bad">{{ error }}</p>
+                }
               </div>
-            }
-            @if (edit[3] === 'cash') {
-              <strong>Comptage · {{ money(counted) }} FCFA</strong>
-            } @else if (edit[3]) {
-              <button type="button" (click)="add()">+ Ajouter une ligne</button>
-            }
-            @if (edit[3] === 'sale') {
-              <div>
-                <strong>Estimation TTC · {{ money(estimate) }} FCFA</strong>
-                <p>Prix catalogue. Le serveur applique les tarifs et taxes de l’entreprise.</p>
+              <div class="sheet-actions">
+                <button type="button" class="light" [disabled]="busy" (click)="close()">
+                  Annuler
+                </button>
+                <button class="primary" [disabled]="busy || demo || !editor.valid">
+                  <ico name="check" />Confirmer
+                </button>
               </div>
-            }
-            @if (page === 'Profils') {
-              <p>
-                Droits séparés par des virgules sans espace parmi LECTURE, POS, STOCK et FINANCE.
-              </p>
-            }
-            @if (page === 'Utilisateurs' && edit[1] === 'utilisateurs') {
-              <p>
-                Rôles disponibles · GERANT, STOCK, CAISSIER, COMPTABLE ou nom d’un profil
-                personnalisé.
-              </p>
-            }
-            <button class="primary" [disabled]="busy || demo">Confirmer</button>
-          </form>
-        }
-        @if (error) {
-          <p class="bad" role="alert">{{ error }}</p>
+            </form>
+          }
+          @if (!edit && error) {
+            <p class="bad" role="alert">{{ error }}</p>
+          }
         }
       </article>
     </div>

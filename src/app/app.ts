@@ -1,9 +1,15 @@
+import { Invoice } from './invoice';
+import { Report } from './report';
 import { Component, ChangeDetectorRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Action, bills, actions, groups, labels, numeric, payload, Row, routes } from './catalog';
 import { preview } from './demo';
 import { Icon } from './icon';
-@Component({ selector: 'app-root', imports: [FormsModule, Icon], templateUrl: './app.html' })
+@Component({
+  selector: 'app-root',
+  imports: [FormsModule, Icon, Invoice, Report],
+  templateUrl: './app.html',
+})
 export class App {
   cd = inject(ChangeDetectorRef);
   get groups() {
@@ -17,7 +23,6 @@ export class App {
         'Clients',
         'Caisse',
         'Paiements mobiles',
-        'Abonnement',
       ],
       STOCK: [
         'Articles',
@@ -64,15 +69,6 @@ export class App {
       ['Articles', 'Catégories', 'Clients', 'Fournisseurs'].includes(this.page)
     );
   }
-  get estimate() {
-    return this.lines.reduce((sum, l) => {
-      const item = this.data['Articles']?.find((r) => r.id === l.idArticle);
-      const factor = l.format === 'PACK' ? item?.pack : l.format === 'CARTON' ? item?.carton : 1;
-      return (
-        sum + Number(item?.prixUnitaireTtc || 0) * Number(factor || 1) * Number(l.quantite || 0)
-      );
-    }, 0);
-  }
   get counted() {
     return this.lines.reduce((s, l) => s + l.coupure * l.nombre, 0);
   }
@@ -82,10 +78,99 @@ export class App {
   mobile = false;
   search = '';
   offset = 0;
+  size = 10;
+  get pages() {
+    return Math.max(1, Math.ceil(this.filtered.length / this.size));
+  }
+  get current() {
+    return Math.floor(this.offset / this.size) + 1;
+  }
+  get reports() {
+    return ['Performances', 'Analyse ABC', 'Objectifs', 'Réapprovisionnement'].includes(this.page);
+  }
+  saleRequest = this.request.bind(this);
+  paid(r: Row) {
+    this.notice =
+      'Vente · opération réussie · ' +
+      r.numero +
+      ' · ' +
+      r.statut +
+      ' · ' +
+      this.money(r.total) +
+      ' FCFA · Monnaie ' +
+      this.money(r.monnaie || 0) +
+      ' FCFA';
+    this.close();
+    void this.navigate(this.page);
+  }
+  sections: { icon: string; title: string; fields: string[] }[] = [];
+  get sheetIcon() {
+    return groups.find((g) => g.includes(this.page))?.[1] || 'receipt';
+  }
+  get sheetDescription() {
+    if (!this.edit) return 'Détails de la fiche';
+    if (this.form.id && this.maintenance) return 'Mettre à jour les informations enregistrées';
+    if (this.edit[1] === 'article/create') return 'Ajouter un nouvel article à votre catalogue';
+    if (this.page === 'Fournisseurs') return 'Référencement et coordonnées du fournisseur';
+    return this.page + ' · Les champs marqués d’un astérisque sont obligatoires';
+  }
+  hints: Record<string, string> = {
+    codeArticle: 'Ex. ART-2026-004',
+    designation: 'Ex. Raccord hydraulique acier',
+    unite: 'Ex. Pièce, litre, kg',
+    pack: 'Ex. 6',
+    carton: 'Ex. 24',
+    numTel: 'Ex. +241 …',
+    email: 'nom@entreprise.com',
+    nif: 'Numéro fiscal',
+  };
+  fieldLabel(k: string) {
+    if (this.page === 'Fournisseurs' && k === 'nom') return 'Nom ou raison sociale';
+    if (this.page === 'Fournisseurs' && k === 'prenom') return 'Interlocuteur commercial';
+    return this.label(k);
+  }
+  groupFields(fields: string) {
+    const remaining = new Set(fields.split(' ').filter(Boolean));
+    const output: { icon: string; title: string; fields: string[] }[] = [];
+    const add = (icon: string, title: string, names: string) => {
+      const part = [...remaining].filter((k) => names.split(' ').includes(k.replace('?', '')));
+      if (part.length) output.push({ icon, title, fields: part });
+      part.forEach((k) => remaining.delete(k));
+    };
+    if (this.page === 'Fournisseurs') {
+      add('settings', 'Identification de l’entreprise', 'nom nif');
+      add('place', 'Coordonnées et localisation', 'adresse1 adresse2 ville pays');
+      add('user', 'Contact principal', 'prenom numTel email');
+      add('truck', 'Informations logistiques', 'delaiJours');
+    }
+    if (['Clients', 'Utilisateurs'].includes(this.page))
+      add('user', 'Informations personnelles', 'nom prenom numTel email');
+    add('lock', 'Accès et permissions', 'identifiant motDePasse role permissions remise');
+    add('chart-column', 'Conditions commerciales', 'objectif commission plafondCredit');
+    add(
+      'place',
+      'Entreprise et localisation',
+      'nom codeFiscal email numTel adresse adresse1 adresse2 ville pays idEntreprise',
+    );
+    if (this.page === 'Articles')
+      add('package', 'Fiche article', 'codeArticle designation categorie');
+    add('wallet', 'Tarifs et taxes', 'prixAchat prixUnitaireHt tauxTva prixUnitaireTtc');
+    add('package', 'Conditionnement et logistique', 'unite pack carton idFournisseur');
+    add(
+      'receipt',
+      'Références',
+      'id code idClient idFournisseur idDepot idDestination idArticle idLot',
+    );
+    add('wallet', 'Règlement', 'compte montant destination reference');
+    if (remaining.size)
+      output.push({ icon: 'settings', title: 'Paramètres de l’opération', fields: [...remaining] });
+    return output;
+  }
   demo = false;
   token = '';
   role = '';
   user = '';
+  visible = false;
   register = false;
   auth: Row = {};
   error = '';
@@ -128,7 +213,11 @@ export class App {
     return this.demo || !!this.token;
   }
   get operations() {
-    return (actions[this.page] || []).filter((a) => {
+    const actionsForPage =
+      this.page === 'Caisse'
+        ? [actions.Transactions[0], ...actions.Caisse]
+        : actions[this.page] || [];
+    return actionsForPage.filter((a) => {
       if (this.role === 'CAISSIER')
         return (
           ['vente/encaisser', 'paiements/mobile', 'paiements/mobile/:id'].includes(a[1]) ||
@@ -246,6 +335,7 @@ export class App {
     this.data = {};
     this.depot = 0;
     this.demo = this.mobile = this.loading = this.register = false;
+    this.visible = false;
     this.auth = {};
     this.page = this.home;
     this.close();
@@ -276,6 +366,12 @@ export class App {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.ok && /^documents\/\d+\/pdf[?]format=A4$/.test(path)) {
+      const blob = await res.blob();
+      if (token !== this.token || !blob.type.includes('pdf')) throw Error('Document indisponible');
+      this.renew();
+      return blob;
+    }
     const raw = await res.text();
     if (token !== this.token) throw Error('Session terminée');
     if (res.status === 401 && token) {
@@ -291,7 +387,7 @@ export class App {
         res.status === 403
           ? 'Accès refusé pour ce profil.'
           : res.status === 401
-            ? 'Connexion refusée.'
+            ? 'Connexion refusée. Vérifiez le mot de passe ou utilisez votre ID utilisateur.'
             : res.status >= 500
               ? 'Service indisponible. Vérifiez le serveur Spring.'
               : String(message || 'Requête refusée (' + res.status + ')').slice(0, 200),
@@ -322,15 +418,16 @@ export class App {
     }
   }
   login() {
+    this.visible = false;
     void this.run(async () => {
-      const r = await this.request(
-        this.register ? 'auth/inscription' : 'auth/connexion',
-        this.auth,
-      );
+      const r = await this.request(this.register ? 'auth/inscription' : 'auth/connexion', {
+        ...this.auth,
+        identifiant: this.auth.identifiant.trim(),
+      });
       if (this.register) {
         this.register = false;
-        this.notice = 'Entreprise créée · N° ' + r.idEntreprise;
-        this.auth = { idEntreprise: r.idEntreprise, identifiant: this.auth.identifiant };
+        this.notice = 'Compte créé · Votre ID utilisateur est ' + r.idUtilisateur;
+        this.auth = { identifiant: String(r.idUtilisateur) };
         return;
       }
       if (!r.token) throw Error('Session invalide');
@@ -370,9 +467,18 @@ export class App {
         Object.entries(values as Row).map(([groupe, montant]) => ({ axe, groupe, montant })),
       );
     if (['Transactions', 'Inventaires'].includes(name)) list.sort((a, b) => b.id - a.id);
+    if (['Articles', 'Clients', 'Fournisseurs'].includes(name))
+      list.sort((a, b) =>
+        String(a.designation || a.nom || '').localeCompare(b.designation || b.nom || '', 'fr', {
+          sensitivity: 'base',
+          numeric: true,
+        }),
+      );
     this.data[name] = list;
   }
   async navigate(name: string) {
+    if (this.role === 'CAISSIER' && groups.find((g) => g[0] === 'Administration')?.includes(name))
+      return;
     if (name !== this.page) this.notice = '';
     this.page = name;
     this.search = this.error = '';
@@ -413,16 +519,21 @@ export class App {
   async open(a: Action, row?: Row) {
     this.error = this.notice = '';
     this.edit = a;
+    this.sections = this.groupFields(a[2]);
     this.form = {};
     this.lines = [];
     if (a[2].includes('idDepot')) this.form.idDepot = this.depot || undefined;
     if (a[2].includes('reference')) this.form.reference = crypto.randomUUID();
+    if (a[3] === 'sale') {
+      await this.run(async () => {
+        await Promise.all(['Dépôts', 'Clients', 'Articles'].map((n) => this.load(n, this.epoch)));
+      });
+      return;
+    }
     this.lineKeys =
-      a[3] === 'sale'
-        ? ['idArticle', 'quantite', 'format']
-        : a[3] === 'reception'
-          ? ['idLigneCommande', 'quantite', 'numero?']
-          : ['idArticle', 'quantite', 'prixUnitaire'];
+      a[3] === 'reception'
+        ? ['idLigneCommande', 'quantite', 'numero?']
+        : ['idArticle', 'quantite', 'prixUnitaire'];
     if (a[3] === 'cash') {
       this.lines = bills.map((coupure) => ({ coupure, nombre: 0 }));
       this.lineKeys = ['nombre'];
@@ -451,7 +562,7 @@ export class App {
     idFournisseur: 'Fournisseurs',
   };
   add() {
-    this.lines.push(this.edit?.[3] === 'sale' ? { format: 'UNITE', quantite: 1 } : { quantite: 1 });
+    this.lines.push({ quantite: 1 });
   }
   options(k: string) {
     if (this.links[k])
@@ -522,6 +633,17 @@ export class App {
     void this.run(async () => {
       await this.request('alertes/' + id + '?statut=TRAITEE', undefined, 'PATCH');
       await this.navigate(this.page);
+    });
+  }
+  download(id: number) {
+    if (this.demo || !Number.isSafeInteger(id)) return;
+    void this.run(async () => {
+      const file = await this.request('documents/' + id + '/pdf?format=A4');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = 'facture-' + id + '.pdf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     });
   }
   inspect(row: Row) {

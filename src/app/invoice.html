@@ -1,0 +1,263 @@
+<div class="billhead">
+  <div class="tile"><ico name="receipt" /></div>
+  <div>
+    <small>STOCKA · POINT DE VENTE</small>
+    <h2>Facture de caisse</h2>
+  </div>
+  <div class="stamp">{{ date }}<br />Caissier · {{ cashier }}</div>
+  <button type="button" aria-label="Fermer" [disabled]="busy" (click)="dismiss.emit()">
+    <ico name="close" />
+  </button>
+</div>
+<form #sale="ngForm" (ngSubmit)="sale.valid && submit()">
+  <div class="items-scroll">
+    <fieldset [disabled]="busy">
+      <section>
+        <h4><ico name="user" /> Client et dépôt</h4>
+        <div class="grid">
+          <label
+            >Dépôt<select required name="idDepot0" [(ngModel)]="depot">
+              <option [ngValue]="0" disabled>Choisir un dépôt</option>
+              @for (d of data['Dépôts']; track d.id) {
+                <option [ngValue]="d.id">{{ d.nom }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Type de client<select
+              name="clientMode"
+              [(ngModel)]="mode"
+              (ngModelChange)="calculate()"
+            >
+              <option value="passage">Client de passage</option>
+              <option value="existing">Client enregistré</option>
+              <option value="new">+ Nouveau client</option>
+            </select></label
+          >
+          @if (mode === 'existing') {
+            <label class="span"
+              >Client<select
+                required
+                name="idClient0"
+                [(ngModel)]="client"
+                (ngModelChange)="calculate()"
+              >
+                <option [ngValue]="undefined">Choisir un client</option>
+                @for (c of clients; track c.id) {
+                  <option [ngValue]="c.id">{{ c.nom }} {{ c.prenom }} · {{ c.numTel }}</option>
+                }
+              </select></label
+            >
+          } @else if (mode === 'new') {
+            <div class="hint span">La fiche sera créée lors de l’encaissement.</div>
+          }
+        </div>
+        @if (mode === 'new') {
+          <div class="grid">
+            <label
+              >Nom *<input required maxlength="100" name="nom" [(ngModel)]="customer.nom"
+            /></label>
+            <label
+              >Prénom *<input required maxlength="100" name="prenom" [(ngModel)]="customer.prenom"
+            /></label>
+            <label
+              >Téléphone *<input
+                required
+                type="tel"
+                maxlength="25"
+                name="numTel"
+                [(ngModel)]="customer.numTel"
+            /></label>
+            <label
+              >E-mail<input
+                type="email"
+                email
+                maxlength="254"
+                name="email"
+                [(ngModel)]="customer.email"
+            /></label>
+          </div>
+          @if (existing) {
+            <button type="button" (click)="useExisting()">
+              <ico name="user" />Utiliser la fiche de {{ existing.nom }} {{ existing.prenom }}
+            </button>
+          }
+        }
+      </section>
+      <section>
+        <div class="row">
+          <h4><ico name="cart" /> Articles · {{ lines.length }}</h4>
+          <input
+            type="search"
+            name="filtre"
+            (keydown.enter)="$event.preventDefault(); scan()"
+            aria-label="Filtrer les articles"
+            placeholder="Nom, code ou code-barres"
+            [(ngModel)]="filter"
+          />
+        </div>
+        <div class="product headings" aria-hidden="true">
+          <span>Code</span><span>Libellé</span><span>Format</span><span>Qté</span><span>PU HT</span
+          ><span>Total HT</span><span>Total TTC</span><span></span>
+        </div>
+        @for (l of lines; track l; let i = $index) {
+          @let item = article(l);
+          @let price = quote?.lignes[i];
+          <div class="product">
+            <span class="code">{{ item?.codeArticle || 'N° ' + (i + 1) }}</span>
+            <label class="name"
+              ><span>Article {{ i + 1 }}</span
+              ><select
+                #product
+                required
+                [name]="'idArticle' + (i + 1)"
+                [attr.name]="'idArticle' + (i + 1)"
+                [(ngModel)]="l.idArticle"
+                (ngModelChange)="l.format = 'UNITE'; calculate()"
+              >
+                <option [ngValue]="undefined">Sélectionner un article</option>
+                @for (a of matches(l); track a.id) {
+                  <option [ngValue]="a.id">{{ a.designation }}</option>
+                }
+              </select></label
+            >
+            <label
+              ><span>Format</span
+              ><select [name]="'format' + i" [(ngModel)]="l.format" (ngModelChange)="calculate()">
+                <option value="UNITE">Unité</option>
+                @if (item?.pack) {
+                  <option value="PACK">Pack × {{ item?.pack }}</option>
+                }
+                @if (item?.carton) {
+                  <option value="CARTON">Carton × {{ item?.carton }}</option>
+                }
+              </select></label
+            >
+            <label
+              ><span>Quantité</span
+              ><input
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                [name]="'quantite' + (i + 1)"
+                [attr.name]="'quantite' + (i + 1)"
+                [(ngModel)]="l.quantite"
+                (ngModelChange)="calculate()"
+            /></label>
+            <span class="price unit"><em>PU HT </em>{{ money(price?.prix) }}</span>
+            <span class="price ht"><em>HT </em>{{ money(price?.ht) }}</span>
+            <div class="sum">
+              <em>Total TTC</em><strong>{{ money(price?.total) }} F</strong>
+            </div>
+            <button
+              type="button"
+              [disabled]="lines.length === 1"
+              [attr.aria-label]="'Retirer la ligne ' + (i + 1)"
+              (click)="remove(i)"
+            >
+              <ico name="trash" />
+            </button>
+          </div>
+        }
+      </section>
+      <section class="payment">
+        <div>
+          <h4><ico name="wallet" /> Paiement</h4>
+          <div class="grid two">
+            <label
+              >Mode de paiement<select
+                name="compte0"
+                [(ngModel)]="payment"
+                (ngModelChange)="mobile = undefined; received = null"
+              >
+                @for (
+                  c of [
+                    'ESPECES',
+                    'CARTE',
+                    'MOOV',
+                    'AIRTEL',
+                    'CHEQUE',
+                    'VIREMENT',
+                    'BANQUE',
+                    'CREDIT',
+                  ];
+                  track c
+                ) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Montant reçu (FCFA)<input
+                name="montant0"
+                type="number"
+                [disabled]="payment !== 'ESPECES'"
+                min="0"
+                [placeholder]="money(quote?.total)"
+                [(ngModel)]="received"
+            /></label>
+            @if (payment === 'MOOV' || payment === 'AIRTEL') {
+              <label
+                >N° paiement mobile<input
+                  name="idMobile"
+                  type="number"
+                  min="1"
+                  [(ngModel)]="mobile"
+              /></label>
+            }
+          </div>
+          @if (payment === 'ESPECES') {
+            <button type="button" [disabled]="!quote" (click)="received = quote?.total">
+              Montant exact
+            </button>
+          }
+          @if (payment === 'CREDIT' && mode !== 'existing') {
+            <p>Le crédit nécessite un client enregistré avec plafond disponible.</p>
+          }
+        </div>
+        <div class="totals" aria-live="polite">
+          <div>
+            Sous-total HT <b>{{ money(quote?.ht) }} F</b>
+          </div>
+          <div>
+            Taxes <b>{{ money(quote?.taxes) }} F</b>
+          </div>
+          <div class="grand">
+            Total TTC <b>{{ pending ? '…' : money(quote?.total) }} FCFA</b>
+          </div>
+          <div>
+            {{ balance < 0 ? 'Reste à payer' : 'Monnaie à rendre' }}
+            <b>{{ money(balance < 0 ? -balance : balance) }} F</b>
+          </div>
+        </div>
+      </section>
+    </fieldset>
+  </div>
+  @if (error) {
+    <p class="bad" role="alert">
+      {{ error }} <button type="button" (click)="calculate()">Recalculer</button>
+    </p>
+  }
+  <div class="paybar">
+    <button type="button" class="add" [disabled]="busy" (click)="add()">
+      <ico name="plus" />Ajouter une ligne
+    </button>
+    <button type="button" [disabled]="busy" (click)="dismiss.emit()">Annuler</button>
+    <button
+      class="primary"
+      [disabled]="
+        !sale.valid ||
+        busy ||
+        pending ||
+        !quote ||
+        !depot ||
+        balance < 0 ||
+        (payment === 'CREDIT' && mode !== 'existing') ||
+        (mode === 'new' && existing)
+      "
+    >
+      <ico name="check" />Encaisser · {{ money(quote?.total) }} FCFA
+    </button>
+  </div>
+</form>
