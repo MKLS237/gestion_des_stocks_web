@@ -9,10 +9,19 @@ const { chromium } = require('playwright-core');
   p.setDefaultTimeout(12000);
   p.on('pageerror', (e) => console.log(e.message));
   p.on('dialog', (d) => d.accept());
+  let disconnected = false;
+  let synced = 0;
   await p.route('**/gestiondestock/**', async (route) => {
+    if (disconnected) return route.abort('internetdisconnected');
     const url = route.request().url().replace('localhost:4200', '127.0.0.1:18083');
     const response = await route.fetch({ url });
     if (!response.ok()) console.error(response.status(), new URL(url).pathname);
+    if (url.endsWith('/vente/synchroniser')) {
+      assert.equal(response.status(), 200);
+      const duplicate = await route.fetch({ url });
+      assert.equal((await response.json()).id, (await duplicate.json()).id);
+      synced++;
+    }
     await route.fulfill({ response });
   });
   const click = (t) => p.getByRole('button', { name: t, exact: true }).first().click();
@@ -90,6 +99,16 @@ const { chromium } = require('playwright-core');
     await click('Encaisser · 300 FCFA');
     await p.waitForSelector('.modal', { state: 'hidden' });
     await p.getByText(/opération réussie.*PAYEE/).waitFor();
+    disconnected = true;
+    await click('Nouvelle vente');
+    await p.locator('[name=idArticle1]').selectOption({ label: 'Eau' });
+    await fill('montant0', 100);
+    await click('Vente provisoire · 100 FCFA');
+    await p.getByText('1 vente(s) en attente').waitFor();
+    disconnected = false;
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await p.locator('.sync').waitFor({ state: 'hidden' });
+    assert.equal(synced, 1);
     await click('Clients');
     await p.getByText('Mba', { exact: true }).first().waitFor();
     await click('Administration');
@@ -98,7 +117,7 @@ const { chromium } = require('playwright-core');
     const cashier = crypto.randomUUID() + '@example.invalid';
     await fill('identifiant0', cashier);
     await fill('motDePasse0', password);
-    await fill('role0', 'CAISSIER');
+    await p.locator('[name=role0]').selectOption({ label: 'CAISSIER' });
     await click('Confirmer');
     await p.waitForSelector('.modal', { state: 'hidden' });
 

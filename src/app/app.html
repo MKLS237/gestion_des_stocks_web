@@ -1,5 +1,5 @@
 @if (!logged) {
-  <main class="entry">
+  <main class="entry" [class.signup]="register">
     <section class="pitch">
       <div class="brand">
         <span><ico name="package" /></span>Stocka
@@ -64,6 +64,49 @@
           {{ visible ? 'Masquer' : 'Afficher' }}
         </button>
       </div>
+      @if (register) {
+        <div class="cycles" aria-label="Périodicité">
+          @for (cycle of ['MENSUEL', 'ANNUEL']; track cycle) {
+            <button
+              type="button"
+              [attr.aria-pressed]="auth.periodicite === cycle"
+              (click)="auth.periodicite = cycle"
+            >
+              {{ cycle === 'MENSUEL' ? 'Mensuel' : 'Annuel' }}
+            </button>
+          }
+        </div>
+        <div class="offers">
+          @for (pack of packs; track pack.nom) {
+            <label class="offer" [class.chosen]="auth.plan === pack.nom">
+              <span
+                ><input
+                  required
+                  type="radio"
+                  name="pack"
+                  [value]="pack.nom"
+                  [(ngModel)]="auth.plan"
+                />
+                {{ pack.nom }}</span
+              >
+              <strong
+                >{{
+                  money(auth.periodicite === 'ANNUEL' ? pack.prixAnnuel : pack.prixMensuel)
+                }}
+                FCFA</strong
+              >
+              <small>{{ auth.periodicite === 'ANNUEL' ? 'par an' : 'par mois' }}</small>
+              <span>{{ money(pack.maxArticles) }} articles</span>
+              <span>{{ pack.maxUtilisateurs }} utilisateurs</span>
+              <span>{{ pack.maxDepots }} dépôts</span>
+            </label>
+          }
+        </div>
+        <p>
+          30 jours d’essai · Le forfait choisi sera activé par le super administrateur. Aucun
+          prélèvement automatique.
+        </p>
+      }
       @if (register && loginForm.submitted && loginForm.invalid) {
         <p role="alert" class="bad">
           Vérifiez le nom, l’adresse e-mail et les 10 caractères minimum du mot de passe.
@@ -72,18 +115,14 @@
       @if (error || notice) {
         <p role="alert" [class.bad]="error">{{ error || notice }}</p>
       }
-      <button class="primary" [disabled]="busy">
+      <button class="primary" [disabled]="busy || (register && !auth.plan)">
         {{ register ? 'Créer mon espace' : 'Se connecter' }} <ico name="arrow" />
       </button>
       <button
         type="button"
         [disabled]="busy"
         (click)="
-          register = !register;
-          visible = false;
-          loginForm.resetForm();
-          auth = {};
-          error = notice = ''
+          toggleRegister(); visible = false; loginForm.resetForm(); auth = {}; error = notice = ''
         "
       >
         {{ register ? 'Retour à la connexion' : 'Inscrire une entreprise' }}
@@ -145,6 +184,29 @@
       ><button aria-label="Alertes" (click)="navigate('Alertes')"><ico name="bell" /></button>
     </header>
     <section class="content">
+      @if (offline || pendingSales || syncError) {
+        <div class="sync" role="status">
+          <strong>{{ offline ? 'Hors ligne · données en mémoire' : 'Synchronisation' }}</strong>
+          <span>{{ pendingSales }} vente(s) en attente</span>
+          @if (syncError) {
+            <span class="bad">{{ syncError }}</span>
+          }
+          <button [disabled]="syncing" (click)="synchronize(true)">
+            <ico name="refresh" />Synchroniser
+          </button>
+        </div>
+      }
+      @if (role === 'SUPER_ADMIN' && page === home) {
+        <button class="light" (click)="navigate('Entreprises')">
+          <ico name="settings" />Toutes les entreprises
+        </button>
+      }
+      @if (page === 'Entreprises') {
+        <p>
+          {{ rows.length }} entreprises · Sélectionnez une fiche pour consulter le contact et le
+          forfait.
+        </p>
+      }
       <div class="heading">
         <h1>{{ page }}</h1>
         @if (page === home || page === 'Disponibilités') {
@@ -346,7 +408,7 @@
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="edit?.[0] || page"
-        [class.supplier]="page === 'Fournisseurs'"
+        [class.supplier]="['Fournisseurs', 'Utilisateurs', 'Profils'].includes(page)"
         [class.catalogue]="edit?.[1] === 'article/create'"
         [class.invoice]="edit?.[3] === 'sale'"
       >
@@ -460,7 +522,7 @@
                     >
                       <h4>
                         <ico [name]="section.icon" />
-                        @if (page === 'Fournisseurs') {
+                        @if (['Fournisseurs', 'Utilisateurs', 'Profils'].includes(page)) {
                           {{ sectionIndex + 1 }}.
                         }
                         {{ section.title }}
@@ -469,53 +531,79 @@
                         @for (field of section.fields; track field) {
                           @if (field) {
                             @let k = field.replace('?', '');
-                            <label [class.wide]="k === 'idFournisseur' && page === 'Articles'">
-                              <span
-                                >{{ fieldLabel(k) }}
-                                @if (!field.endsWith('?')) {
-                                  <b class="required">*</b>
-                                }
-                              </span>
-                              @if (options(k); as opts) {
-                                <select
-                                  [(ngModel)]="obj[k]"
-                                  [name]="k + i"
-                                  [attr.name]="k + i"
-                                  [required]="!field.endsWith('?')"
-                                >
-                                  <option [ngValue]="undefined">
-                                    {{
-                                      k === 'categorie'
-                                        ? 'Choisir une catégorie…'
-                                        : k === 'idFournisseur'
-                                          ? 'Choisir un fournisseur…'
-                                          : 'Choisir…'
-                                    }}
-                                  </option>
-                                  @for (o of opts; track o.value) {
-                                    <option [ngValue]="o.value">{{ o.text }}</option>
+                            @if (k === 'permissions') {
+                              <fieldset class="rights">
+                                <legend>Autorisations</legend>
+                                @if (page === 'Utilisateurs' && obj.role === 'GERANT') {
+                                  <p>Le gérant dispose de tous les droits de son entreprise.</p>
+                                } @else {
+                                  @for (key of rightKeys; track key) {
+                                    <label
+                                      ><input
+                                        type="checkbox"
+                                        [disabled]="
+                                          page === 'Utilisateurs' &&
+                                          !permitted(obj.role).includes(key)
+                                        "
+                                        [checked]="(obj.permissions || '').split(',').includes(key)"
+                                        (change)="toggleRight(key)"
+                                      />
+                                      {{ rights[key] }}</label
+                                    >
                                   }
-                                </select>
-                              } @else {
-                                <input
-                                  [placeholder]="
-                                    hints[k] || (section.title === 'Tarifs et taxes' ? '0,00' : '')
-                                  "
-                                  [type]="type(k)"
-                                  [name]="k + i"
-                                  [attr.name]="k + i"
-                                  [required]="!field.endsWith('?')"
-                                  [attr.min]="k.startsWith('id') ? 1 : 0"
-                                  [attr.step]="k.startsWith('id') ? 1 : 'any'"
-                                  maxlength="200"
-                                  [ngModel]="obj[k]"
-                                  (ngModelChange)="
-                                    obj[k] =
-                                      type(k) === 'number' && $event !== '' ? +$event : $event
-                                  "
-                                />
-                              }
-                            </label>
+                                }
+                              </fieldset>
+                            } @else {
+                              <label [class.wide]="k === 'idFournisseur' && page === 'Articles'">
+                                <span
+                                  >{{ fieldLabel(k) }}
+                                  @if (!field.endsWith('?')) {
+                                    <b class="required">*</b>
+                                  }
+                                </span>
+                                @if (options(k); as opts) {
+                                  <select
+                                    [(ngModel)]="obj[k]"
+                                    (ngModelChange)="selectRole(k, $event)"
+                                    [name]="k + i"
+                                    [attr.name]="k + i"
+                                    [required]="!field.endsWith('?')"
+                                  >
+                                    <option [ngValue]="undefined">
+                                      {{
+                                        k === 'categorie'
+                                          ? 'Choisir une catégorie…'
+                                          : k === 'idFournisseur'
+                                            ? 'Choisir un fournisseur…'
+                                            : 'Choisir…'
+                                      }}
+                                    </option>
+                                    @for (o of opts; track o.value) {
+                                      <option [ngValue]="o.value">{{ o.text }}</option>
+                                    }
+                                  </select>
+                                } @else {
+                                  <input
+                                    [placeholder]="
+                                      hints[k] ||
+                                      (section.title === 'Tarifs et taxes' ? '0,00' : '')
+                                    "
+                                    [type]="type(k)"
+                                    [name]="k + i"
+                                    [attr.name]="k + i"
+                                    [required]="!field.endsWith('?')"
+                                    [attr.min]="k.startsWith('id') ? 1 : 0"
+                                    [attr.step]="k.startsWith('id') ? 1 : 'any'"
+                                    maxlength="200"
+                                    [ngModel]="obj[k]"
+                                    (ngModelChange)="
+                                      obj[k] =
+                                        type(k) === 'number' && $event !== '' ? +$event : $event
+                                    "
+                                  />
+                                }
+                              </label>
+                            }
                           }
                         }
                       </div>

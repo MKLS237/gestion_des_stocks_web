@@ -161,7 +161,20 @@ export class Invoice {
       this.error = 'Vérifiez le montant reçu.';
       return;
     }
-    if (!confirm('Encaisser ' + this.money(total) + ' FCFA ?')) return;
+    if (this.quote.provisoire && (this.mode !== 'passage' || this.payment !== 'ESPECES')) {
+      this.error = 'Hors ligne, choisissez un client de passage et un règlement en espèces.';
+      return;
+    }
+    if (
+      !confirm(
+        (this.quote.provisoire
+          ? 'Enregistrer une vente provisoire au tarif indicatif, sous réserve de validation du stock et du prix · '
+          : 'Encaisser ') +
+          this.money(total) +
+          ' FCFA ?',
+      )
+    )
+      return;
     this.error = '';
     this.busy = true;
     try {

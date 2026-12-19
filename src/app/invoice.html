@@ -257,7 +257,8 @@
         (mode === 'new' && existing)
       "
     >
-      <ico name="check" />Encaisser · {{ money(quote?.total) }} FCFA
+      <ico name="check" />{{ quote?.provisoire ? 'Vente provisoire' : 'Encaisser' }} ·
+      {{ money(quote?.total) }} FCFA
     </button>
   </div>
 </form>

@@ -23,6 +23,8 @@ export const groups = [
     'Utilisateurs',
     'Profils',
     'Abonnement',
+    'Packs',
+    'Entreprises',
     'Journal d’audit',
   ],
 ];
@@ -52,6 +54,8 @@ export const routes: Record<string, string> = {
   Utilisateurs: 'utilisateurs',
   Profils: 'roles',
   Abonnement: 'abonnement',
+  Packs: 'packs',
+  Entreprises: 'supervision/entreprises',
   'Journal d’audit': 'audit',
 };
 export type Action = [string, string, string, string?];
@@ -131,18 +135,19 @@ export const actions: Record<string, Action[]> = {
     [
       'Nouvel utilisateur',
       'utilisateurs',
-      'nom? prenom? numTel? identifiant motDePasse role objectif? commission?',
+      'nom? prenom? numTel? identifiant motDePasse role permissions? objectif? commission?',
     ],
     ['Suspendre', 'utilisateurs/:id/suspendre', 'id'],
   ],
-  Profils: [['Nouveau profil', 'roles', 'role permissions remise']],
-  Abonnement: [
+  Profils: [['Nouveau profil', 'roles', 'nomProfil modele permissions remise']],
+  Packs: [
     [
-      'Abonnement',
-      'abonnements',
-      'idEntreprise plan expiration maxArticles maxUtilisateurs maxDepots reference',
+      'Définir un pack',
+      'packs',
+      'nom prixMensuel prixAnnuel maxArticles maxUtilisateurs maxDepots',
     ],
   ],
+  Abonnement: [['Nouvel abonnement', 'abonnements', 'idEntreprise plan periodicite reference']],
 };
 export const labels: Record<string, string> = {
   id: 'N°',
@@ -167,6 +172,14 @@ export const labels: Record<string, string> = {
   numero: 'Numéro',
   prenom: 'Prénom',
   role: 'Rôle',
+  modele: 'Rôle de départ',
+  nomProfil: 'Nom du profil',
+  permissions: 'Autorisations',
+  periodicite: 'Périodicité',
+  forfait: 'Pack choisi',
+  plan: 'Formule',
+  prixMensuel: 'Prix mensuel (FCFA)',
+  prixAnnuel: 'Prix annuel (FCFA)',
   idLot: 'N° lot',
   prixUnitaireTtc: 'Prix TTC',
   nif: 'NIF',

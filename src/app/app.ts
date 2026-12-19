@@ -1,3 +1,4 @@
+import { queue, estimate, unavailable } from './offline';
 import { Invoice } from './invoice';
 import { Report } from './report';
 import { Component, ChangeDetectorRef, inject } from '@angular/core';
@@ -53,7 +54,13 @@ export class App {
         'Abonnement',
       ],
     };
-    const allowed = roles[this.role];
+    const allowed =
+      roles[this.role] ||
+      (!['SUPER_ADMIN', 'GERANT', 'Démonstration'].includes(this.role)
+        ? groups.filter((g) => g[0] !== 'Administration').flatMap((g) => g.slice(2))
+        : undefined);
+    if (this.role !== 'SUPER_ADMIN' && !allowed)
+      return groups.map((g) => g.filter((v) => !['Packs', 'Entreprises'].includes(v)));
     return allowed
       ? groups
           .map((g) => g.filter((v, i) => i < 2 || allowed.includes(v)))
@@ -88,8 +95,78 @@ export class App {
   get reports() {
     return ['Performances', 'Analyse ABC', 'Objectifs', 'Réapprovisionnement'].includes(this.page);
   }
-  saleRequest = this.request.bind(this);
+  owner = '';
+  offline = false;
+  pendingSales = 0;
+  syncing = false;
+  syncError = '';
+  async synchronize(manual = false) {
+    const owner = this.owner,
+      token = this.token;
+    if (!owner || !token || this.syncing || (!manual && this.syncError)) return;
+    this.syncing = true;
+    let ref = '';
+    try {
+      const sales = await queue(owner, 'list');
+      if (token !== this.token) return;
+      this.pendingSales = sales.length;
+      this.syncError = '';
+      for (const { body } of sales) {
+        if (token !== this.token) return;
+        ref = body.reference;
+        const doc = await this.request('vente/synchroniser', body);
+        if (!doc.id || doc.reference !== ref) throw Error('Reçu à vérifier');
+        const left = await queue(owner, 'remove', body);
+        if (token !== this.token) return;
+        this.pendingSales = left.length;
+        this.offline = false;
+        this.notice = 'Vente synchronisée · ' + doc.numero;
+      }
+      if (sales.length && !this.edit && !this.detail && !this.busy) await this.navigate(this.page);
+    } catch (e) {
+      if (token !== this.token) return;
+      if (unavailable(e)) this.offline = true;
+      else
+        this.syncError = ref
+          ? 'Vente ' + ref + ' à vérifier · ' + (e as Error).message
+          : 'Stockage hors ligne indisponible';
+    } finally {
+      this.syncing = false;
+      this.cd.markForCheck();
+    }
+  }
+  saleRequest = async (path: string, body: Row): Promise<Row> => {
+    const token = this.token,
+      owner = this.owner;
+    try {
+      const result = await this.request(path, body);
+      this.offline = false;
+      return result;
+    } catch (e) {
+      if (!unavailable(e) || !owner || token !== this.token) throw e;
+      this.offline = true;
+      this.cd.markForCheck();
+      if (path === 'vente/estimation') return estimate(body, this.data['Articles'] || []);
+      if (
+        path !== 'vente/encaisser' ||
+        body.nouveauClient ||
+        body.idClient ||
+        !body.paiements.ESPECES
+      )
+        throw Error('Connexion requise. Vérifiez l’historique avant de réessayer.');
+      const left = await queue(owner, 'add', body);
+      if (token !== this.token) throw Error('Session terminée');
+      this.pendingSales = left.length;
+      return { queued: true, reference: body.reference };
+    }
+  };
   paid(r: Row) {
+    if (r.queued) {
+      this.notice = 'Vente provisoire · ' + r.reference + ' · en attente de validation';
+      this.close();
+      this.cd.markForCheck();
+      return;
+    }
     this.notice =
       'Vente · opération réussie · ' +
       r.numero +
@@ -145,6 +222,17 @@ export class App {
     }
     if (['Clients', 'Utilisateurs'].includes(this.page))
       add('user', 'Informations personnelles', 'nom prenom numTel email');
+    if (this.page === 'Packs') {
+      add(
+        'wallet',
+        'Tarification · même nom pour mettre à jour un pack',
+        'nom prixMensuel prixAnnuel',
+      );
+      add('settings', 'Limites incluses', 'maxArticles maxUtilisateurs maxDepots');
+    }
+    if (this.page === 'Abonnement')
+      add('wallet', 'Activation ou renouvellement', 'idEntreprise plan periodicite');
+    add('user', 'Profil et modèle', 'nomProfil modele');
     add('lock', 'Accès et permissions', 'identifiant motDePasse role permissions remise');
     add('chart-column', 'Conditions commerciales', 'objectif commission plafondCredit');
     add(
@@ -172,6 +260,46 @@ export class App {
   user = '';
   visible = false;
   register = false;
+  packs: Row[] = [];
+  toggleRegister() {
+    this.register = !this.register;
+    this.packs = [];
+    if (this.register)
+      void this.run(async () => {
+        this.packs = await this.request('packs');
+        this.auth.periodicite = 'MENSUEL';
+        this.auth.plan = this.packs[0]?.nom;
+      });
+  }
+  rights: Record<string, string> = {
+    LECTURE: 'Consultation',
+    POS: 'Ventes et caisse',
+    STOCK: 'Gestion du stock',
+    FINANCE: 'Finances',
+  };
+  rightKeys = Object.keys(this.rights);
+  templates: Record<string, string> = {
+    CAISSIER: 'POS,LECTURE',
+    STOCK: 'STOCK,LECTURE',
+    COMPTABLE: 'FINANCE,LECTURE',
+    GERANT: 'POS,LECTURE,STOCK,FINANCE',
+  };
+  permitted(role: string): string[] {
+    const value =
+      this.data['Profils']?.find((p) => p.nom === role)?.permissions ??
+      (Object.hasOwn(this.templates, role) ? this.templates[role] : '');
+    return value ? value.split(',') : [];
+  }
+  selectRole(k: string, value: string) {
+    if (!['modele', 'role'].includes(k)) return;
+    this.form.permissions = this.permitted(value).join(',');
+  }
+  toggleRight(key: string) {
+    const selected = new Set<string>((this.form.permissions || '').split(',').filter(Boolean));
+    if (selected.has(key)) selected.delete(key);
+    else selected.add(key);
+    this.form.permissions = [...selected].join(',');
+  }
   auth: Row = {};
   error = '';
   notice = '';
@@ -188,6 +316,18 @@ export class App {
   private epoch = 0;
   private lastAction = 0;
   constructor() {
+    window.addEventListener('offline', () => {
+      this.offline = true;
+      this.cd.markForCheck();
+    });
+    window.addEventListener('online', () => {
+      this.offline = false;
+      void this.synchronize();
+      this.cd.markForCheck();
+    });
+    setInterval(() => {
+      if (this.pendingSales && navigator.onLine) void this.synchronize();
+    }, 30000);
     const mark = () => {
       this.lastAction = Date.now();
     };
@@ -218,6 +358,7 @@ export class App {
         ? [actions.Transactions[0], ...actions.Caisse]
         : actions[this.page] || [];
     return actionsForPage.filter((a) => {
+      if (['packs', 'abonnements'].includes(a[1])) return this.role === 'SUPER_ADMIN';
       if (this.role === 'CAISSIER')
         return (
           ['vente/encaisser', 'paiements/mobile', 'paiements/mobile/:id'].includes(a[1]) ||
@@ -288,6 +429,9 @@ export class App {
   }
   columns() {
     const order: Record<string, string> = {
+      Abonnement:
+        'idEntreprise plan forfait periodicite expiration maxArticles maxUtilisateurs maxDepots',
+      Entreprises: 'idEntreprise nom statut plan expiration utilisateurs articles depots ventes',
       Transactions: 'numero nature statut idDepot total paye creationDate',
       Articles: 'codeArticle designation unite prixAchat prixUnitaireHt prixUnitaireTtc',
       Clients: 'id nom prenom numTel email',
@@ -322,6 +466,9 @@ export class App {
     return String(v);
   }
   clear() {
+    this.owner = this.syncError = '';
+    this.pendingSales = 0;
+    this.offline = false;
     clearTimeout(this.timeout);
     this.epoch++;
     this.token =
@@ -378,6 +525,11 @@ export class App {
       this.clear();
       throw Error('Session expirée. Reconnectez-vous.');
     }
+    if (
+      [502, 503, 504].includes(res.status) ||
+      (res.status === 500 && !raw.trim() && !res.headers.has('x-content-type-options'))
+    )
+      throw Object.assign(Error('Serveur indisponible'), { name: 'Gateway' });
     if (!res.ok) {
       let message = '';
       try {
@@ -434,6 +586,10 @@ export class App {
       this.token = r.token;
       this.user = this.auth.identifiant;
       this.role = r.role;
+      if (r.idEntreprise && r.idUtilisateur) {
+        this.owner = r.idEntreprise + '/' + r.idUtilisateur;
+        void this.synchronize();
+      }
       this.auth = {};
       this.renew();
       await this.navigate(this.home);
@@ -449,12 +605,22 @@ export class App {
   }
   async load(name: string, version: number) {
     let path = name === 'Synthèse' ? 'rapports/synthese' : routes[name];
+    if (name === 'Abonnement' && this.role === 'SUPER_ADMIN') path = 'abonnements';
     if (!path) return;
     if (name === 'Disponibilités') {
       if (!this.depot) return;
       path += this.depot;
     }
-    const result = await this.request(path);
+    let result;
+    try {
+      result = await this.request(path);
+      this.offline = false;
+    } catch (e) {
+      if (!unavailable(e) || version !== this.epoch) throw e;
+      this.offline = true;
+      if (this.data[name] || name === 'Clients') return;
+      throw Error('Ces données ne sont pas disponibles hors ligne.');
+    }
     if (version !== this.epoch) return;
     let list: Row[] = Array.isArray(result) ? result : [result];
     if (name === 'Inventaires') list = list.filter((x) => x.nature === 'INVENTAIRE');
@@ -488,7 +654,7 @@ export class App {
     if (this.demo) return;
     const version = ++this.epoch;
     this.loading = true;
-    if (name === this.home || name === 'Disponibilités') delete this.data['Disponibilités'];
+    if (name === 'Disponibilités') delete this.data['Disponibilités'];
     try {
       if (!this.data['Dépôts'] || name === 'Dépôts' || name === this.home) {
         await this.load('Dépôts', version);
@@ -544,6 +710,13 @@ export class App {
       delete this.form.adresse;
       this.detail = undefined;
     }
+    if (a[1] === 'roles') this.form.remise = 0;
+    if (a[1] === 'utilisateurs') await this.run(() => this.load('Profils', this.epoch));
+    if (a[1] === 'abonnements') {
+      this.form.periodicite = 'MENSUEL';
+      await this.run(() => this.load('Entreprises', this.epoch));
+      await this.run(() => this.load('Packs', this.epoch));
+    }
     const fields = a[2] + ' ' + (a[3] ? this.lineKeys.join(' ') : '');
     await this.run(async () => {
       await Promise.all(
@@ -565,6 +738,22 @@ export class App {
     this.lines.push({ quantite: 1 });
   }
   options(k: string) {
+    if (k === 'idEntreprise' && this.page === 'Abonnement')
+      return (this.data['Entreprises'] || []).map((e) => ({
+        value: e.idEntreprise,
+        text: e.nom + ' · N° ' + e.idEntreprise,
+      }));
+    if (k === 'role' || k === 'modele')
+      return [
+        ...Object.keys(this.templates),
+        ...(this.data['Profils'] || []).map((p) => p.nom),
+      ].map((value) => ({ value, text: value }));
+    if (k === 'periodicite')
+      return [
+        { value: 'MENSUEL', text: 'Mensuel' },
+        { value: 'ANNUEL', text: 'Annuel' },
+      ];
+    if (k === 'plan') return (this.data['Packs'] || []).map((p) => ({ value: p.nom, text: p.nom }));
     if (this.links[k])
       return (this.data[this.links[k]] || []).map((r) => ({
         value: r.id,
@@ -597,6 +786,14 @@ export class App {
       const fields = Object.fromEntries(
         Object.entries(this.form).filter(([, v]) => v != null && v !== ''),
       );
+      if (path === 'roles') {
+        fields.role = fields.nomProfil.trim();
+        delete fields.nomProfil;
+        delete fields.modele;
+      }
+      if (path === 'utilisateurs' && fields.role === 'GERANT') delete fields.permissions;
+      else if (['roles', 'utilisateurs'].includes(path) && !fields.permissions)
+        throw Error('Choisissez au moins une autorisation.');
       if (path === 'entreprise/create' && !fields.id) throw Error('Fiche entreprise indisponible.');
       if (!confirm('Confirmer « ' + title + ' » ?')) return;
       const endpoint = path
